@@ -3,12 +3,8 @@ package com.nativeverificationappbe.api.controllers;
 import com.nativeverificationappbe.api.models.DocumentDTO;
 import com.nativeverificationappbe.api.models.UpdateUserDTO;
 import com.nativeverificationappbe.api.models.UserCredentialsEntity;
-import com.nativeverificationappbe.api.models.VerificationRequestEntity;
-import com.nativeverificationappbe.api.repos.VerificationRepo;
-import com.nativeverificationappbe.api.services.CommunicationServicesImp;
 import com.nativeverificationappbe.api.services.OperationalServicesImp;
 import com.nativeverificationappbe.api.services.SignUpServicesImp;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -31,12 +27,14 @@ public class Controller {
 
     private final OperationalServicesImp operationalServices;
 
-    private final VerificationRepo verificationRepo;
-
     @GetMapping(value = "/getuserid", produces = "application/json")
     public ResponseEntity<String> getUserId(HttpServletRequest request){
 
         HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("noActiveSession");
+        }
 
         String user_id = session.getAttribute("USER_ID").toString();
 
@@ -49,14 +47,17 @@ public class Controller {
 
         HttpSession session = request.getSession(false);
 
+        if (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(null);
+        }
+
         String user_id = session.getAttribute("USER_ID").toString();
 
         Long userId = Long.parseLong(user_id);
 
-        VerificationRequestEntity user = verificationRepo.findUserByAccountId(userId)
-                .orElseThrow(() -> new EntityNotFoundException("User not found"));
+        Integer confidenceScore = operationalServices.updateConfidenceScore(userId);
 
-        return ResponseEntity.status(HttpStatus.OK).body(user.getConfidenceScore());
+        return ResponseEntity.status(HttpStatus.OK).body(confidenceScore);
 
     }
 
@@ -64,6 +65,11 @@ public class Controller {
     public ResponseEntity<Map<String, Boolean>> checkOTPsAreVerified(HttpServletRequest request){
 
         HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", false));
+        }
+
         logger.info(session.getId());
 
         var userId = session.getAttribute("USER_ID").toString();
@@ -81,9 +87,8 @@ public class Controller {
 
         HttpSession session = request.getSession(false);
 
-        if (session == null) {
-            throw new IllegalStateException("Session is null.");
-            //return session timed out
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", false));
         }
 
         var userId = session.getAttribute("USER_ID").toString();
@@ -101,7 +106,12 @@ public class Controller {
 
     @GetMapping(value = "/userdata", produces = "application/json")
     public ResponseEntity<Map<String, String>> getUserData(HttpServletRequest request){
+
         HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
 
         String userId = session.getAttribute("USER_ID").toString();
 
@@ -165,4 +175,21 @@ public class Controller {
         return ResponseEntity.status(HttpStatus.OK).body(signUpServices.updatePasswordNotification(newPassword.getPassword(), userId));
 
     }
+
+    @GetMapping(value = "/getalldocumentimages", produces = "application/json")
+    public ResponseEntity<Map<String, String>> getAllDocumentsImage(HttpServletRequest request){
+
+        HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
+
+        String userId = session.getAttribute("USER_ID").toString();
+
+        //Go to back end and get all images
+        return ResponseEntity.status(HttpStatus.OK).body(operationalServices.getUserDocuments(userId));
+
+    }
+
 }

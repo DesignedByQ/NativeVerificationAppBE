@@ -1,17 +1,22 @@
 package com.nativeverificationappbe.api.services;
 
-import com.nativeverificationappbe.api.models.DocumentDTO;
-import com.nativeverificationappbe.api.models.DocumentEntity;
-import com.nativeverificationappbe.api.models.UserCredentialsEntity;
-import com.nativeverificationappbe.api.models.VerificationRequestEntity;
+import com.nativeverificationappbe.api.models.*;
 import com.nativeverificationappbe.api.repos.DocumentRepo;
 import com.nativeverificationappbe.api.repos.UserCredRepo;
+import com.nativeverificationappbe.api.repos.VerificationRepo;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -23,13 +28,20 @@ public class OperationalServicesImp implements OperationalServices{
 
     private final UserCredRepo userCredRepo;
 
+    private final VerificationRepo verificationRepo;
+
+    private final WebClient webClient = WebClient.builder()
+            .baseUrl("https://api.prembly.com")
+            .build();
+
+    @Value("${app.api-Key:}")
+    private String getApiKey;
+
     @Override
     @Transactional
     public Boolean uploadDocument(DocumentDTO documentDTO, String user_id) {
 
         Long userId = Long.parseLong(user_id);
-
-        //UserCredentialsEntity user = userCredRepo.getReferenceById(userId);
 
         DocumentEntity userDocs = documentRepo.findUserByAccountId(userId);
 
@@ -49,8 +61,14 @@ public class OperationalServicesImp implements OperationalServices{
         switch (documentDTO.getDocumentType()) {
             case "NATIONAL_ID" -> {
                 validateExpiration(documentDTO, userDocs, documentDTO.getDocumentType());
-                userDocs.setNationalDocNumber(documentDTO.getDocumentNumber());
-                userDocs.setNationalDocImage(documentDTO.getDocumentImage());
+                documentDTO.setDocumentType("ID");
+                try {
+                    verifyUserDocBeforePersisting(documentDTO, userDocs);
+                    userDocs.setNationalDocNumber(documentDTO.getDocumentNumber());
+                    userDocs.setNationalDocImage(documentDTO.getDocumentImage());
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
             }
             case "VOTERS_CARD" -> {
                 validateExpiration(documentDTO, userDocs, documentDTO.getDocumentType());
@@ -59,15 +77,27 @@ public class OperationalServicesImp implements OperationalServices{
             }
             case "DRIVERS_LICENSE" -> {
                 validateExpiration(documentDTO, userDocs, documentDTO.getDocumentType());
-                userDocs.setDriversDocNumber(documentDTO.getDocumentNumber());
-                userDocs.setDriversDocImage(documentDTO.getDocumentImage());
-                userDocs.setDriversDocExpiry(documentDTO.getDocumentExpiration());
+                documentDTO.setDocumentType("DL");
+                try {
+                    verifyUserDocBeforePersisting(documentDTO, userDocs);
+                    userDocs.setDriversDocNumber(documentDTO.getDocumentNumber());
+                    userDocs.setDriversDocImage(documentDTO.getDocumentImage());
+                    userDocs.setDriversDocExpiry(documentDTO.getDocumentExpiration());
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
             }
             case "PASSPORT" -> {
                 validateExpiration(documentDTO, userDocs, documentDTO.getDocumentType());
-                userDocs.setPassportDocNumber(documentDTO.getDocumentNumber());
-                userDocs.setPassportDocImage(documentDTO.getDocumentImage());
-                userDocs.setPassportDocExpiry(documentDTO.getDocumentExpiration());
+                documentDTO.setDocumentType("PP");
+                try {
+                    verifyUserDocBeforePersisting(documentDTO, userDocs);
+                    userDocs.setPassportDocNumber(documentDTO.getDocumentNumber());
+                    userDocs.setPassportDocImage(documentDTO.getDocumentImage());
+                    userDocs.setPassportDocExpiry(documentDTO.getDocumentExpiration());
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
             }
             default -> throw new IllegalArgumentException("Unsupported document type: " + documentDTO.getDocumentType());
         }
@@ -80,6 +110,48 @@ public class OperationalServicesImp implements OperationalServices{
         return savedEntity.getDocumentsId() != null;
     }
 
+    @Override
+    public void verifyUserDocBeforePersisting(DocumentDTO documentDTO, DocumentEntity userDocs) {
+
+        // Fetch the key
+        String apiKey = Optional.ofNullable(getApiKey)
+                .orElseThrow(() -> new IllegalStateException("API_KEY not found in environment variable."));
+
+        try {
+            PremblyLivelinessResponse response = webClient.post()
+                    .uri("/api/v1/verification/api/document_w_face/")
+                    .header("X-Api-Key", apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of(
+                            "doc_image", documentDTO.getDocumentImage(),
+                            "doc_type", documentDTO.getDocumentType(),
+                            "doc_country", "NG",
+                            "selfie_image", userDocs.getUserCredentialsEntity().getLivelinessPhoto()
+                    ))
+                    .retrieve()
+                    .bodyToMono(PremblyLivelinessResponse.class)
+                    .block();
+
+            if (response == null) {
+                logger.error("Prembly returned null response");
+                throw new IllegalStateException("Prembly returned null response");
+            }
+
+            logger.info("Prembly response: {}", response);
+
+            if (Boolean.TRUE.equals(response.getStatus())) {
+                logger.info("Document verified successfully: {}", response.getMessage());
+
+            } else {
+                logger.warn("Document verification failed: {}", response.getMessage());
+                throw new IllegalStateException("Document verification failed: " + response.getMessage());
+            }
+
+        } catch (Exception e) {
+            logger.error("Error during liveliness check: ", e);
+            throw new RuntimeException(e);
+        }
+    }
 
     // Safe helper method to compare date strings without NullPointerExceptions
     private void validateExpiration(DocumentDTO incoming, DocumentEntity existing, String docName) {
@@ -128,7 +200,12 @@ public class OperationalServicesImp implements OperationalServices{
     }
 
     @Override
-    public void updateConfidenceScore(VerificationRequestEntity verifiedUser) {
+    public Integer updateConfidenceScore(Long userId) {
+
+        logger.info("updating confidence score: {}", userId);
+
+        VerificationRequestEntity verifiedUser = verificationRepo.findUserByAccountId(userId)
+                .orElseThrow(() -> new EntityNotFoundException("User not found"));
 
         DocumentEntity userDocs = documentRepo.findUserByAccountId(verifiedUser.getUserCredentialsEntity().getAccountId());
 
@@ -162,6 +239,35 @@ public class OperationalServicesImp implements OperationalServices{
             //if the passport /license is expired , downgrade the score
         }
 
+        VerificationRequestEntity newUser = verificationRepo.save(verifiedUser);
+
+        return newUser.getConfidenceScore();
+
+    }
+
+    @Override
+    public Map<String, String> getUserDocuments(String user) {
+        Long userId = Long.parseLong(user);
+        DocumentEntity userDocs = documentRepo.findUserByAccountId(userId);
+
+        Map<String, String> documents = new HashMap<>();
+
+        if (userDocs == null) {
+            // Return empty/null values instead of crashing when a user has no documents yet
+            documents.put("national_id", null);
+            documents.put("voters_card", null);
+            documents.put("drivers_license", null);
+            documents.put("passport", null);
+            return documents;
+        }
+
+        // HashMap safely allows null values if only some documents have been uploaded
+        documents.put("national_id", userDocs.getNationalDocImage());
+        documents.put("voters_card", userDocs.getVotersDocImage());
+        documents.put("drivers_license", userDocs.getDriversDocImage());
+        documents.put("passport", userDocs.getPassportDocImage());
+
+        return documents;
     }
 
 }

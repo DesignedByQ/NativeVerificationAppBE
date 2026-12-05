@@ -105,6 +105,10 @@ public class SignUpController {
 
         HttpSession session = request.getSession(false);
 
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
+
         Long accountCreated = signUpServices.createAccount(userCredentialsDTO, session);
 
         if (accountCreated != null) {
@@ -136,6 +140,10 @@ public class SignUpController {
     public ResponseEntity<Map<String, String>> triggerOTP(HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
 
         String user_id = session.getAttribute("USER_ID").toString();
 
@@ -196,6 +204,10 @@ public class SignUpController {
 
         HttpSession session = request.getSession(false);
 
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
+
         String userId = session.getAttribute("USER_ID").toString();
 
         logger.info("[/emailotp] Confirming OTP matches for: {}", userId);
@@ -212,6 +224,10 @@ public class SignUpController {
     public ResponseEntity<Map<String, String>> receiveEmailOTPfromUserToUpdate(@RequestBody OTPrequest otp, HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
 
         String userId = session.getAttribute("USER_ID").toString();
 
@@ -239,6 +255,10 @@ public class SignUpController {
 
         HttpSession session = request.getSession(false);
 
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
+
         String userId = session.getAttribute("USER_ID").toString();
 
         logger.info("[/updatephoneotp] Confirming OTP matches for: {}", userId);
@@ -264,6 +284,10 @@ public class SignUpController {
     public ResponseEntity<Map<String, String>> receivePasswordOTPfromUserToUpdate(@RequestBody OTPrequest otp, HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", "noActiveSession"));
+        }
 
         String userId = session.getAttribute("USER_ID").toString();
 
