@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Map;
 
 @Data
 @AllArgsConstructor
@@ -20,7 +21,7 @@ public class PremblyLivelinessResponseData {
     private String detail;
 
     @JsonProperty("status")
-    private Boolean status;
+    private Map<String, Object> status;
 
     @JsonProperty("response_code")
     private String responseCode;

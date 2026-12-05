@@ -28,7 +28,9 @@ public class CommunicationServicesImp implements CommunicationServices {
     private static final Logger logger = LoggerFactory.getLogger(CommunicationServicesImp.class);
 
     // Initialize environment variable
-    @Value("${BREVO_API_KEY}")
+//    @Value("${BREVO_API_KEY}")
+//    private String getBrevoKey;
+    @Value("${brevo.api.key:}")
     private String getBrevoKey;
 
     @Override

@@ -24,5 +24,7 @@ public class AddressEntity {
     private String description;
     private Double latitude;
     private Double longitude;
+    //private String country;
+
 
 }

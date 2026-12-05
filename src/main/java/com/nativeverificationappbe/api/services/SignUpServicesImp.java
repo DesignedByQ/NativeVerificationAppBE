@@ -48,7 +48,9 @@ public class SignUpServicesImp implements SignUpServices {
             .build();
 
     // Initialize environment variable
-    @Value("${API_KEY}")
+//    @Value("${API_KEY}")
+//    private String getApiKey;
+    @Value("${app.api-Key:}")
     private String getApiKey;
 
     /**
@@ -380,7 +382,7 @@ public class SignUpServicesImp implements SignUpServices {
             return null;
         }
 
-        operationalServicesImp.updateConfidenceScore(verifiedUser);
+        //operationalServicesImp.updateConfidenceScore(verifiedUser);
 
         return user;
 

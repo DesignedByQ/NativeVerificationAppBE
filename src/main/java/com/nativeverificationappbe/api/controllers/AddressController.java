@@ -27,8 +27,14 @@ public class AddressController {
     @GetMapping(value = "/getaddress", produces = "application/json")
     public ResponseEntity<Map<String, Object>> getAddress(@RequestParam String userId, HttpServletRequest request) {
 
-        //var user = userId else se
-        //logger.info(userId);
+        HttpSession session = request.getSession(false);
+
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", false));
+        }
+
+        //String user = session.getAttribute("USER_ID").toString();
+        //logger.info(user);
 
         // Get user address
 
@@ -61,6 +67,10 @@ public class AddressController {
 
         HttpSession session = request.getSession(false);
 
+        if  (session == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("sessionStillLive", false));
+        }
+
         String userId = session.getAttribute("USER_ID").toString();
 
         if (userId == null) {
@@ -84,6 +94,7 @@ public class AddressController {
 
         //Calculate the range difference
         Double calculatedDistance = addressServices.calculateRangeInMeters(
+                coords,
                 coords.getDeviceCoords().getLatitude(),
                 coords.getDeviceCoords().getLongitude(),
                 userId

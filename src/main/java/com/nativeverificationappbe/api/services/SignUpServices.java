@@ -1,7 +1,6 @@
 package com.nativeverificationappbe.api.services;
 
 import com.nativeverificationappbe.api.models.NINandSelfieDTO;
-import com.nativeverificationappbe.api.models.OTPrequest;
 import com.nativeverificationappbe.api.models.UserCredentialsDTO;
 import com.nativeverificationappbe.api.models.UserCredentialsEntity;
 import jakarta.servlet.http.HttpSession;

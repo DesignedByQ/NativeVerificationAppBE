@@ -1,6 +1,7 @@
 package com.nativeverificationappbe.api.services;
 
 import com.nativeverificationappbe.api.models.AddressDetails;
+import com.nativeverificationappbe.api.models.CoordsDetails;
 
 import java.util.Map;
 
@@ -10,7 +11,9 @@ public interface AddressServices {
 
     Boolean saveUserAddress(String user_id, AddressDetails addressDTO);
 
-    Double calculateRangeInMeters(Double deviceLat, Double deviceLng, String user_id);
+    void saveVerificationPhotos(CoordsDetails coordsDetails, Long user);
+
+    Double calculateRangeInMeters(CoordsDetails coords, Double deviceLat, Double deviceLng, String user_id);
 
     Boolean saveUserSignature(String signature, String user_id);
 }

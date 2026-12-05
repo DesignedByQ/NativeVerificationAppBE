@@ -1,5 +1,6 @@
 package com.nativeverificationappbe.api.services;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.nativeverificationappbe.api.models.*;
 import com.nativeverificationappbe.api.repos.AddressRepo;
 import com.nativeverificationappbe.api.repos.UserCredRepo;
@@ -64,17 +65,62 @@ public class AddressServicesImp implements  AddressServices {
         // 1. Find user
         UserCredentialsEntity user = userCredRepo.findById(userId).orElseThrow(() -> new EntityNotFoundException("User not found with id: " + userId));
 
-        // 3. Save the new Address entity FIRST (turns it from transient to persistent)
+        // 2. Save the new Address entity FIRST (turns it from transient to persistent)
         AddressEntity newAddress = addressRepo.save(mapper.addressDTOtoEntity(addressDTO));
 
         //Add address and save user
         user.setAddress(newAddress);
         userCredRepo.save(user);
+
+        // 3. New address needs to be verified and manually validated by admin
+        VerificationRequestEntity userVerified = verificationRepo.findUserByAccountId(user.getAccountId()).orElseThrow(() -> new EntityNotFoundException("User not found with id: " + userId));
+
+        userVerified.setAddressVerified(false);
+
+        verificationRepo.save(userVerified);
+
         return true;
     }
 
     @Override
-    public Double calculateRangeInMeters(Double deviceLat, Double deviceLng, String user_id) {
+    public void saveVerificationPhotos(CoordsDetails coordsDetails, Long user) {
+
+        VerificationRequestEntity verifiedUser = verificationRepo.findUserByAccountId(user).orElseThrow(() -> new EntityNotFoundException("User not found with id: " + user));
+
+        try {
+
+            if (coordsDetails.getGatePhoto() != null) {
+                verifiedUser.setGatePhoto(coordsDetails.getGatePhoto());
+
+            } else if (verifiedUser.getDoorPhoto() != null) {
+                verifiedUser.setDoorPhoto(coordsDetails.getDoorPhoto());
+
+            } else {
+                verifiedUser.setFacePhoto(coordsDetails.getFacePhoto());
+
+            }
+
+            //Address verified needs to be set manually after checking photos
+//            if (verifiedUser.getGatePhoto() != null &&
+//                    verifiedUser.getDoorPhoto() != null &&
+//                    verifiedUser.getFacePhoto() != null &&
+//                    verifiedUser.getSignature() != null) {
+//                verifiedUser.setAddressVerified(true);
+//            }
+
+            verificationRepo.save(verifiedUser);
+
+            //if all photos have been stored then send a flag to admin to check and mark as addressverified
+
+        } catch (Exception e) {
+            logger.error("Error persisting user's address photo.");
+            throw new RuntimeException("Error persisting user's address photo.");
+        }
+
+    }
+
+    @Override
+    public Double calculateRangeInMeters(CoordsDetails coords, Double deviceLat, Double deviceLng, String user_id) {
 
         Long userId = Long.parseLong(user_id);
 
@@ -107,6 +153,10 @@ public class AddressServicesImp implements  AddressServices {
         double distanceMeters = earthRadiusMeters * c;
 
         logger.info("{} is {} meters within their saved address.", userId, distanceMeters);
+
+        if (distanceMeters <= 50) {
+            saveVerificationPhotos(coords, userId);
+        }
 
         return distanceMeters;
     }

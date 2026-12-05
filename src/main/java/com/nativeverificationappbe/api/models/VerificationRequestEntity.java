@@ -33,6 +33,12 @@ public class VerificationRequestEntity {
     @JoinColumn(name="users", nullable=false)
     private UserCredentialsEntity userCredentialsEntity;
     private Boolean addressVerified = false;
+    @Column(name = "gate_photo", columnDefinition = "TEXT")
+    private String gatePhoto;
+    @Column(name = "door_photo", columnDefinition = "TEXT")
+    private String doorPhoto;
+    @Column(name = "face_photo", columnDefinition = "TEXT")
+    private String facePhoto;
     @Enumerated(EnumType.STRING)
     private Role role;
     @Column(name = "signature", columnDefinition = "TEXT")
