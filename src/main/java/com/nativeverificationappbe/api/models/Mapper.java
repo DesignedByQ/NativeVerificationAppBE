@@ -30,7 +30,7 @@ public class Mapper {
         }
     }
 
-    public UserCredentialsEntity userCredentialsDTOtoEntity(UserCredentialsDTO userCredentialsDTO){
+    public UserCredentialsEntity userCredentialsDTOtoEntity(UserCredentialsDTO userCredentialsDTO) {
 
         try {
 
@@ -79,6 +79,18 @@ public class Mapper {
             throw new IllegalStateException("Mapping address entity failed. ", e);
         }
     }
+
+//    public VerificationRequestedDetailsDTO vendorNotActive(VerificationRequestedDetailsDTO verificationRequestedDetailsDTO) {
+//
+//        try {
+//
+//            VerificationRequestedDetailsDTO vrdd = new VerificationRequestedDetailsDTO();
+//            vrdd.setM
+//
+//            return new VerificationRequestedDetailsDTO().set
+//        }
+//
+//    }
 
 //    public DocumentEntity documentDTOtoEntity(DocumentDTO documentDTO, UserCredentialsEntity userCredentialsEntity) {
 //        try {

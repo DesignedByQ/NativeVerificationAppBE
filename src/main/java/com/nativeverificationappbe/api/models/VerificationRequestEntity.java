@@ -45,4 +45,7 @@ public class VerificationRequestEntity {
     private String signature;
     private Integer confidenceScore;
     private Boolean manuallyVerified = false;
+    private String expoReqId;
+    private RequestStatus status;
+
 }
