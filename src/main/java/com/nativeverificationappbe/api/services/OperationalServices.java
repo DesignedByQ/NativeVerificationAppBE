@@ -19,7 +19,7 @@ public interface OperationalServices {
     //token is retrieved from db then sent to expo to send notification to user
     Map<String, Object> sendVerificationPrompt(VerificationRequestedDetailsDTO vendorReq, VerificationRequestEntity verifiedUser);
 
-    Boolean updateRequestStatus(VendorVerificationStatusDTO vendorVerificationStatus, String user_id);
+    Boolean updateRequestStatus(VendorVerificationStatusDTO vendorVerificationStatus);
 
     Map<String, Object> didUserApproveNotification(String requestId, VerificationRequestedDetailsDTO verificationRequestedDetailsDTO);
 

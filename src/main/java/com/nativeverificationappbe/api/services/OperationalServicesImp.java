@@ -1,9 +1,7 @@
 package com.nativeverificationappbe.api.services;
 
 import com.nativeverificationappbe.api.models.*;
-import com.nativeverificationappbe.api.repos.DocumentRepo;
-import com.nativeverificationappbe.api.repos.UserCredRepo;
-import com.nativeverificationappbe.api.repos.VerificationRepo;
+import com.nativeverificationappbe.api.repos.*;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -15,9 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.client.RestTemplate;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.time.LocalDateTime;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +27,10 @@ public class OperationalServicesImp implements OperationalServices{
     private final UserCredRepo userCredRepo;
 
     private final VerificationRepo verificationRepo;
+
+    private final VendorRepo vendorRepo;
+
+    private final RequestsRepo requestsRepo;
 
     private final WebClient webClient = WebClient.builder()
             .baseUrl("https://api.prembly.com")
@@ -119,7 +120,7 @@ public class OperationalServicesImp implements OperationalServices{
                 .orElseThrow(() -> new IllegalStateException("API_KEY not found in environment variable."));
 
         try {
-            PremblyLivelinessResponse response = webClient.post()
+            PremblyDocumentResponse response = webClient.post()
                     .uri("/api/v1/verification/api/document_w_face/")
                     .header("X-Api-Key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -130,7 +131,7 @@ public class OperationalServicesImp implements OperationalServices{
                             "selfie_image", userDocs.getUserCredentialsEntity().getLivelinessPhoto()
                     ))
                     .retrieve()
-                    .bodyToMono(PremblyLivelinessResponse.class)
+                    .bodyToMono(PremblyDocumentResponse.class)
                     .block();
 
             if (response == null) {
@@ -271,8 +272,31 @@ public class OperationalServicesImp implements OperationalServices{
         return documents;
     }
 
+    @Transactional
+    public void recordVerificationRequest(VerificationRequestedDetailsDTO dto) {
+
+        VendorEntity vendor = vendorRepo.findById(dto.getVendorId())
+                .orElseThrow(() -> new IllegalArgumentException("Vendor not found: " + dto.getVendorId()));
+
+        VerificationRequestedDetailsEntity request = new VerificationRequestedDetailsEntity();
+        request.setInternalRequestId(dto.getInternalRequestId() != null
+                ? dto.getInternalRequestId()
+                : UUID.randomUUID().toString());
+        request.setUserAccountId(dto.getUserAccountId());
+        request.setVendorTransactionId(dto.getVendorTransactionId());
+        request.setVendorRequestList(new ArrayList<>(dto.getVendorRequestList()));
+        request.setCreatedAt(LocalDateTime.now());
+        request.setVendor(vendor);
+
+        requestsRepo.save(request);
+
+        logger.info("Recording request entity: {}", request);
+    }
+
     @Override
     public Map<String, Object> sendVerificationPrompt(VerificationRequestedDetailsDTO vendorReq, VerificationRequestEntity verifiedUser) {
+
+        recordVerificationRequest(vendorReq);
 
         logger.info("Processing request ID: {}", verifiedUser.getVerificationReqId());
 
@@ -302,6 +326,7 @@ public class OperationalServicesImp implements OperationalServices{
         // 3. Send the request
         try {
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            logger.info("Expo Push API raw response: {}", response.getBody());
 
             if (response.getStatusCode().is2xxSuccessful()) {
                 logger.info("Push notification sent successfully!");
@@ -317,9 +342,9 @@ public class OperationalServicesImp implements OperationalServices{
     }
 
     @Override
-    public Boolean updateRequestStatus(VendorVerificationStatusDTO vendorVerificationStatus, String user_id){
+    public Boolean updateRequestStatus(VendorVerificationStatusDTO vendorVerificationStatus) {
 
-        Long userId = Long.parseLong(user_id);
+        Long userId = Long.parseLong(vendorVerificationStatus.getUserId());
 
         VerificationRequestEntity verifiedUser = verificationRepo.findUserByAccountId(userId).orElseThrow(() -> new EntityNotFoundException("User not found"));
 

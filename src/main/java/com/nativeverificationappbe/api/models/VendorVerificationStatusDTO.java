@@ -17,4 +17,6 @@ public class VendorVerificationStatusDTO {
     @NotNull(message = "Approval decision is required")
     private Boolean status;
 
+    private String userId;
+
 }

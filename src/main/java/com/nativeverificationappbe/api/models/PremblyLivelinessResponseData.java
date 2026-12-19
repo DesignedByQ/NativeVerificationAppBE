@@ -21,7 +21,7 @@ public class PremblyLivelinessResponseData {
     private String detail;
 
     @JsonProperty("status")
-    private Map<String, Object> status;
+    private Boolean status;
 
     @JsonProperty("response_code")
     private String responseCode;

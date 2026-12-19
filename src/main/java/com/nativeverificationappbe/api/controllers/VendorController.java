@@ -9,18 +9,23 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 import java.util.UUID;
 
-@RestController("/nativeverificationappbe/api/vendor")
-@RequestMapping
+@RestController
+@RequestMapping("/nativeverificationappbe/api/vendor")
 @RequiredArgsConstructor
 public class VendorController {
+
+    private final static Logger logger = LoggerFactory.getLogger(VendorController.class);
 
     private final VendorRepo vendorRepo;
 
@@ -65,20 +70,21 @@ public class VendorController {
     @PostMapping(path = "/respond", consumes = "application/json", produces = "application/json")
     public ResponseEntity<Map<String, Object>> updateVendorVerificationStatus(@Valid @RequestBody VendorVerificationStatusDTO vendorVerificationStatus, HttpServletRequest request) {
 
+        logger.info("Response from notification: {}", vendorVerificationStatus);
         //Add time limit for user to approve
 
-        HttpSession session = request.getSession(false);
+//        HttpSession session = request.getSession(false);
+//
+//        if (session == null || session.getAttribute("USER_ID") == null) {
+//            return ResponseEntity.ok(Map.of(
+//                    "sessionStillLive", false,
+//                    "message", "Session expired. Please log in again."
+//            ));
+//        }
+//
+//        String user = session.getAttribute("USER_ID").toString();
 
-        if (session == null || session.getAttribute("userId") == null) {
-            return ResponseEntity.ok(Map.of(
-                    "sessionStillLive", false,
-                    "message", "Session expired. Please log in again."
-            ));
-        }
-
-        String user = session.getAttribute("USER_ID").toString();
-
-        Boolean approved = operationalServices.updateRequestStatus(vendorVerificationStatus, user);
+        Boolean approved = operationalServices.updateRequestStatus(vendorVerificationStatus);
 
         String message = approved
                 ? "Your verified details have been shared with the vendor."
@@ -107,7 +113,7 @@ public class VendorController {
 
 //        HttpSession session = request.getSession(false);
 //
-//        if (session == null || session.getAttribute("userId") == null) {
+//        if (session == null || session.getAttribute("USER_ID") == null) {
 //            return ResponseEntity.notFound().build();
 //        }
 //
@@ -132,7 +138,7 @@ public class VendorController {
 
         HttpSession session = request.getSession(false);
 
-        if (session == null || session.getAttribute("userId") == null) {
+        if (session == null || session.getAttribute("USER_ID") == null) {
             return ResponseEntity.ok(Boolean.FALSE);
         }
 
@@ -143,19 +149,23 @@ public class VendorController {
         return ResponseEntity.ok(tokenPersisted);
     }
 
+    @Transactional(readOnly = true)
     @GetMapping(path = "/requestdetails", produces = "application/json")
     public ResponseEntity<?> getVerificationRequestDetails(@RequestParam String requestId) {
 
-        VerificationRequestEntity requestEntity = verificationRepo.findUserByRequestId(requestId)
+        VerificationRequestEntity verifiedUser = verificationRepo.findUserByRequestId(requestId)
                 .orElseThrow(() -> new EntityNotFoundException("Request not found: {}" + requestId));
 
-        //VerificationRequestedDetailsDTO verificationRequestedDetailsDTO = vendorRepo.
+        VerificationRequestedDetailsEntity verificationRequestedDetails = vendorRepo.findRequestByUserId(verifiedUser.getUserCredentialsEntity().getAccountId())
+                .orElseThrow(() -> new EntityNotFoundException("VerificationRequestedDetailsEntity not found."));
 
+        //logger.info("USER ID: {}", verifiedUser.getUserCredentialsEntity().getAccountId().toString());
         return ResponseEntity.ok(Map.of(
                 "requestId", requestId,
-                //"vendorName", requestEntity.getVendorName(),
-                //"requestedFields", requestEntity.getRequestedFields(), // List<RequestList>
-                "status", requestEntity.getStatus()
+                "vendorName", verificationRequestedDetails.getVendor().getVendorName(),
+                "requestedFields", verificationRequestedDetails.getVendorRequestList(),
+                "status", verifiedUser.getStatus(),
+                "userId", verifiedUser.getUserCredentialsEntity().getAccountId().toString()
         ));
     }
 

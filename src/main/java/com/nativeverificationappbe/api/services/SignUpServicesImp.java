@@ -123,8 +123,7 @@ public class SignUpServicesImp implements SignUpServices {
                                     "image", ninAndSelfieDTO.getImage(),
                                     "number_nin", String.valueOf(ninAndSelfieDTO.getNin()), // Ensure String format
                                     "date_of_birth", ninAndSelfieDTO.getBirthdate()
-                            )
-                    )
+                    ))
                     .retrieve()
                     .bodyToMono(PremblyLivelinessResponse.class)
                     .block();

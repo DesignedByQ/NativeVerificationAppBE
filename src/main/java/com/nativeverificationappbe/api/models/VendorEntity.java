@@ -1,9 +1,10 @@
 package com.nativeverificationappbe.api.models;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @AllArgsConstructor
@@ -27,4 +28,11 @@ public class VendorEntity {
     private Boolean verified;
     private String apikey;
 
+    // Option A: Ordered list of requests for this vendor
+    @OneToMany(mappedBy = "vendor", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<VerificationRequestedDetailsEntity> verificationRequests = new ArrayList<>();
 }
+
+

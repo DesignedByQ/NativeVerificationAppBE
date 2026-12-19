@@ -19,7 +19,8 @@ public class VerificationRequestedDetailsDTO {
     @Positive(message = "Account ID must be greater than 0")
     private Long userAccountId;
 
-    @NotBlank(message = "Vendor ID is required")
+    @NotNull(message = "Vendor ID is required")
+    @Positive(message = "Vendor ID must be positive")
     private Long vendorId;
 
     @NotBlank(message = "Vendor Name is required")
