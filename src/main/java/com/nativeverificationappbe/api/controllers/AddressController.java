@@ -3,6 +3,7 @@ package com.nativeverificationappbe.api.controllers;
 import com.nativeverificationappbe.api.models.AddressDetails;
 import com.nativeverificationappbe.api.models.CoordsDetails;
 import com.nativeverificationappbe.api.models.SignatureDTO;
+import com.nativeverificationappbe.api.models.UserSpecifiedLocationDTO;
 import com.nativeverificationappbe.api.services.AddressServicesImp;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -118,8 +119,22 @@ public class AddressController {
             )
         );
 
+    }
 
-        //Get the address coords from the db
+    @PostMapping(value = "/savegatepin", consumes = "application/json", produces = "application/json")
+    public void saveUserMapImage(@RequestBody UserSpecifiedLocationDTO userSpecifiedLocationDTO, HttpServletRequest request) {
+
+        //logger.info(userSpecifiedLocationDTO.toString());
+        HttpSession session = request.getSession(false);
+
+        String userId = session.getAttribute("USER_ID").toString();
+
+        if (userId == null) {
+            throw new IllegalStateException("User ID is invalid or blank");
+        }
+
+        addressServices.saveUserMapLocation(userSpecifiedLocationDTO, userId);
+
     }
 
     @PostMapping(value = "/savesignature", produces = "application/json", consumes = "application/json")

@@ -14,4 +14,6 @@ public interface VerificationRepo extends JpaRepository<VerificationRequestEntit
     @Query("SELECT v FROM VerificationRequestEntity v WHERE v.userCredentialsEntity.accountId = :accountId")
     Optional<VerificationRequestEntity> findUserByAccountId(@Param("accountId") Long accountId);
 
+    @Query("SELECT v FROM VerificationRequestEntity v WHERE v.expoReqId = :requestId")
+    Optional<VerificationRequestEntity> findUserByRequestId(@Param("requestId") String requestId);
 }

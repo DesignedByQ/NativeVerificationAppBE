@@ -123,6 +123,13 @@
 			<artifactId>spring-boot-starter-test</artifactId> <!-- Fixed: Replaces all custom fake test starters -->
 			<scope>test</scope>
 		</dependency>
+
+		<dependency>
+			<groupId>net.sourceforge.tess4j</groupId>
+			<artifactId>tess4j</artifactId>
+			<version>5.21.0</version>
+		</dependency>
+
 	</dependencies>
 
 	<build>

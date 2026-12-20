@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "verification_request")
+@Table(name = "verification_request") //change to user user_verification
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -45,4 +45,7 @@ public class VerificationRequestEntity {
     private String signature;
     private Integer confidenceScore;
     private Boolean manuallyVerified = false;
+    private String expoReqId;
+    private RequestStatus status;
+
 }

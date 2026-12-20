@@ -26,5 +26,4 @@ public class AddressEntity {
     private Double longitude;
     //private String country;
 
-
 }

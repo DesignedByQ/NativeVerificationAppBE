@@ -1,22 +1,20 @@
 package com.nativeverificationappbe.api.services;
 
 import com.nativeverificationappbe.api.models.*;
-import com.nativeverificationappbe.api.repos.DocumentRepo;
-import com.nativeverificationappbe.api.repos.UserCredRepo;
-import com.nativeverificationappbe.api.repos.VerificationRepo;
+import com.nativeverificationappbe.api.repos.*;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
+import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.client.RestTemplate;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.time.LocalDateTime;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +27,10 @@ public class OperationalServicesImp implements OperationalServices{
     private final UserCredRepo userCredRepo;
 
     private final VerificationRepo verificationRepo;
+
+    private final VendorRepo vendorRepo;
+
+    private final RequestsRepo requestsRepo;
 
     private final WebClient webClient = WebClient.builder()
             .baseUrl("https://api.prembly.com")
@@ -118,7 +120,7 @@ public class OperationalServicesImp implements OperationalServices{
                 .orElseThrow(() -> new IllegalStateException("API_KEY not found in environment variable."));
 
         try {
-            PremblyLivelinessResponse response = webClient.post()
+            PremblyDocumentResponse response = webClient.post()
                     .uri("/api/v1/verification/api/document_w_face/")
                     .header("X-Api-Key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -129,7 +131,7 @@ public class OperationalServicesImp implements OperationalServices{
                             "selfie_image", userDocs.getUserCredentialsEntity().getLivelinessPhoto()
                     ))
                     .retrieve()
-                    .bodyToMono(PremblyLivelinessResponse.class)
+                    .bodyToMono(PremblyDocumentResponse.class)
                     .block();
 
             if (response == null) {
@@ -268,6 +270,169 @@ public class OperationalServicesImp implements OperationalServices{
         documents.put("passport", userDocs.getPassportDocImage());
 
         return documents;
+    }
+
+    @Transactional
+    public void recordVerificationRequest(VerificationRequestedDetailsDTO dto) {
+
+        VendorEntity vendor = vendorRepo.findById(dto.getVendorId())
+                .orElseThrow(() -> new IllegalArgumentException("Vendor not found: " + dto.getVendorId()));
+
+        VerificationRequestedDetailsEntity request = new VerificationRequestedDetailsEntity();
+        request.setInternalRequestId(dto.getInternalRequestId() != null
+                ? dto.getInternalRequestId()
+                : UUID.randomUUID().toString());
+        request.setUserAccountId(dto.getUserAccountId());
+        request.setVendorTransactionId(dto.getVendorTransactionId());
+        request.setVendorRequestList(new ArrayList<>(dto.getVendorRequestList()));
+        request.setCreatedAt(LocalDateTime.now());
+        request.setVendor(vendor);
+
+        requestsRepo.save(request);
+
+        logger.info("Recording request entity: {}", request);
+    }
+
+    @Override
+    public Map<String, Object> sendVerificationPrompt(VerificationRequestedDetailsDTO vendorReq, VerificationRequestEntity verifiedUser) {
+
+        recordVerificationRequest(vendorReq);
+
+        logger.info("Processing request ID: {}", verifiedUser.getVerificationReqId());
+
+        RestTemplate restTemplate = new RestTemplate();
+        String url = "https://exp.host/--/api/v2/push/send";
+
+        // 1. Prepare the payload
+        ExpoPushMessage payload = new ExpoPushMessage(
+                verifiedUser.getExpoToken(),
+                "default",
+                "Verification Required",
+                "A vendor is requesting your identity. Tap to verify.",
+                Map.of(
+                        "requestId", verifiedUser.getExpoReqId(),
+                        "vendorName", vendorReq.getVendorName(),
+                        "type", "VERIFICATION_REQUEST"
+                )
+        );
+
+        // 2. Set headers
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setAccept(java.util.List.of(MediaType.APPLICATION_JSON));
+
+        HttpEntity<ExpoPushMessage> entity = new HttpEntity<>(payload, headers);
+
+        // 3. Send the request
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            logger.info("Expo Push API raw response: {}", response.getBody());
+
+            if (response.getStatusCode().is2xxSuccessful()) {
+                logger.info("Push notification sent successfully!");
+                return Map.of("message", "Push notification sent successfully!", "tokenSentToUser", true, "status", verifiedUser.getStatus());
+            } else {
+                return Map.of("message", "Expo returned status: " + response.getStatusCode(), "tokenSentToUser", false, "status", RequestStatus.FAILED);
+            }
+        } catch (Exception e) {
+            logger.error("Error sending push notification: {}", e.getMessage(), e);
+            return Map.of("message", "Error sending push notification: {}" + e.getMessage(), "tokenSentToUser", false, "requestIdSentToUser", false);
+        }
+
+    }
+
+    @Override
+    public Boolean updateRequestStatus(VendorVerificationStatusDTO vendorVerificationStatus) {
+
+        Long userId = Long.parseLong(vendorVerificationStatus.getUserId());
+
+        VerificationRequestEntity verifiedUser = verificationRepo.findUserByAccountId(userId).orElseThrow(() -> new EntityNotFoundException("User not found"));
+
+        if (verifiedUser.getExpoReqId().equals(vendorVerificationStatus.getRequestId()) && vendorVerificationStatus.getStatus() == true && verifiedUser.getStatus() == RequestStatus.PENDING) {
+            verifiedUser.setStatus(RequestStatus.APPROVED);
+            verificationRepo.save(verifiedUser);
+            return true;
+        }  else if (verifiedUser.getExpoReqId().equals(vendorVerificationStatus.getRequestId()) && verifiedUser.getStatus() == RequestStatus.PENDING) {
+            verifiedUser.setStatus(RequestStatus.REJECTED);
+            verificationRepo.save(verifiedUser);
+            return false;
+        } else {
+            verifiedUser.setStatus(RequestStatus.FAILED);
+            verificationRepo.save(verifiedUser);
+            return false;
+        }
+
+    }
+
+    @Override
+    public Map<String, Object> didUserApproveNotification(String requestId, VerificationRequestedDetailsDTO verificationRequestedDetailsDTO){
+
+        //If status is approved
+        VerificationRequestEntity verifiedUser = verificationRepo.findUserByRequestId(requestId).orElseThrow(() -> new EntityNotFoundException("User not found"));
+
+        // 1. Handle non-approved statuses cleanly
+        if (verifiedUser.getStatus() != RequestStatus.APPROVED) {
+            return Map.of(
+                    "approved", false,
+                    "status", verifiedUser.getStatus(),
+                    "message", "Request has not been approved by the user."
+            );
+        }
+
+        // 2. Build UserDetailsDTO with only the requested fields
+        UserDetailsDTO userDetails = new UserDetailsDTO();
+        var userCreds = verifiedUser.getUserCredentialsEntity();
+
+        if (userCreds != null && verificationRequestedDetailsDTO.getVendorRequestList() != null) {
+            for (RequestList item : verificationRequestedDetailsDTO.getVendorRequestList()) {
+                switch (item) {
+                    case CONFIDENCE_SCORE -> userDetails.setConfidenceScore(verifiedUser.getConfidenceScore());
+                    case NIN -> userDetails.setNin(userCreds.getNin());
+                    //case NIN_CONFIRMED -> userDetails.setNinConfirmed(userCreds.getNinConfirmed());
+                    case PHONE -> userDetails.setPhone(userCreds.getPhone());
+                    //case PHONE_CONFIRMED -> userDetails.setPhoneConfirmed(userCreds.getPhoneConfirmed());
+                    case EMAIL -> userDetails.setEmail(userCreds.getEmail());
+                    //case EMAIL_CONFIRMED -> userDetails.setEmailConfirmed(userCreds.getEmailConfirmed());
+                    case FIRSTNAME -> userDetails.setFirstName(userCreds.getFirstname());
+                    //case FIRSTNAME_CONFIRMED -> userDetails.setFirstNameConfirmed(userCreds.getFirstnameConfirmed());
+                    case MIDDLENAME -> userDetails.setMiddleName(userCreds.getMiddlename());
+                    //case MIDDLENAME_CONFIRMED -> userDetails.setMiddleNameConfirmed(userCreds.getMiddlenameConfirmed());
+                    case LASTNAME -> userDetails.setLastName(userCreds.getSurname());
+                    //case LASTNAME_CONFIRMED -> userDetails.setLastNameConfirmed(userCreds.getSurnameConfirmed());
+                    case DOB -> userDetails.setDob(userCreds.getBirthdate());
+                    //case DOB_CONFIRMED -> userDetails.setDobConfirmed(userCreds.getBirthdateConfirmed());
+                    case GENDER -> userDetails.setGender(userCreds.getGender());
+                    //case GENDER_CONFIRMED -> userDetails.setGenderConfirmed(userCreds.getGenderConfirmed());
+                    case ACCOUNTID -> userDetails.setAccountId(userCreds.getAccountId());
+                    //case ACCOUNTID_CONFIRMED -> userDetails.setAccountIdConfirmed(userCreds.getAccountIdConfirmed());
+                }
+            }
+        }
+
+        return Map.of(
+                "approved", true,
+                "status", verifiedUser.getStatus(),
+                "requestId", requestId,
+                "userDetails", userDetails
+        );
+
+    }
+
+    @Override
+    public Boolean saveExpoToken(ExpoTokenDTO expoTokenDTO, String user_id) {
+
+        Long userId = Long.parseLong(user_id);
+
+        VerificationRequestEntity verifiedUser = verificationRepo.findUserByAccountId(userId).orElseThrow(() -> new EntityNotFoundException("User not found"));
+
+        if (expoTokenDTO.getUserAccountId().equals(user_id)) {
+            verifiedUser.setExpoToken(expoTokenDTO.getToken());
+        }
+
+        verificationRepo.save(verifiedUser);
+
+        return true;
+
     }
 
 }

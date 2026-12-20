@@ -1,0 +1,23 @@
+package com.nativeverificationappbe.api.models;
+
+public enum RequestList {
+    CONFIDENCE_SCORE,
+    NIN,
+    NIN_CONFIRMED,
+    PHONE,
+    PHONE_CONFIRMED,
+    EMAIL,
+    EMAIL_CONFIRMED,
+    FIRSTNAME,
+    FIRSTNAME_CONFIRMED,
+    MIDDLENAME,
+    MIDDLENAME_CONFIRMED,
+    LASTNAME,
+    LASTNAME_CONFIRMED,
+    DOB,
+    DOB_CONFIRMED,
+    GENDER,
+    GENDER_CONFIRMED,
+    ACCOUNTID,
+    ACCOUNTID_CONFIRMED
+}
