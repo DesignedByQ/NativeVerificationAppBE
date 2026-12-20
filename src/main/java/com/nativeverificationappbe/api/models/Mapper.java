@@ -47,6 +47,9 @@ public class Mapper {
                     userCredentialsDTO.getEmail(),
                     userCredentialsDTO.getPassword(),
                     userCredentialsDTO.getLivelinessPhoto(),
+                    null,
+                    null,
+                    null,
                     null
             );
 

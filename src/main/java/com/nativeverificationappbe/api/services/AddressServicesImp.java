@@ -1,6 +1,5 @@
 package com.nativeverificationappbe.api.services;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.nativeverificationappbe.api.models.*;
 import com.nativeverificationappbe.api.repos.AddressRepo;
 import com.nativeverificationappbe.api.repos.UserCredRepo;
@@ -101,6 +100,8 @@ public class AddressServicesImp implements  AddressServices {
             }
 
             //Address verified needs to be set manually after checking photos
+            //As it stands user can upload a pic of anything
+            //Below is the automated version once AI is used to confirm at the frontend
 //            if (verifiedUser.getGatePhoto() != null &&
 //                    verifiedUser.getDoorPhoto() != null &&
 //                    verifiedUser.getFacePhoto() != null &&
@@ -173,6 +174,28 @@ public class AddressServicesImp implements  AddressServices {
         verificationRepo.save(user); // Optional if @Transactional is present, but good for explicit intent
 
         return true; // If it reaches here without exception, the save/update succeeded
+    }
+
+    @Override
+    public void saveUserMapLocation(UserSpecifiedLocationDTO userSpecifiedLocationDTO, String user_id) {
+
+        Long userId = Long.parseLong(user_id);
+
+        UserCredentialsEntity user = userCredRepo.findById(userId).orElseThrow(() -> new EntityNotFoundException("User not found: " + userId));
+
+        try {
+            user.setUserSpecifiedLocationMapImage(userSpecifiedLocationDTO.getGateMapImage());
+            user.setUserSpecifiedLocationLongitude(userSpecifiedLocationDTO.getGatePinCoords().getLng());
+            user.setUserSpecifiedLocationLatitude(userSpecifiedLocationDTO.getGatePinCoords().getLat());
+
+            userCredRepo.save(user);
+
+            logger.info("Updated users gate location: {}", user.getAccountId());
+
+        } catch (Exception e) {
+            throw new RuntimeException("Error updating users gate location.");
+        }
+
     }
 
 }

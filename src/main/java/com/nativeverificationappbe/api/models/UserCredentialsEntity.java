@@ -40,6 +40,10 @@ public class UserCredentialsEntity {
     @OneToOne
     @JoinColumn(name="address", nullable=true)
     private AddressEntity address;
+    private Double userSpecifiedLocationLatitude;
+    private Double userSpecifiedLocationLongitude;
+    @Column(name = "user_specified_location_map_image", columnDefinition = "TEXT")
+    private String userSpecifiedLocationMapImage;
 
 //    @OneToOne
 //    @JoinColumn(name="address", nullable=true)
